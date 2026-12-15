@@ -49,6 +49,16 @@ output{width:36px;text-align:right}
 #actions button{width:84px;height:58px;padding:0;font-size:14px;touch-action:none}
 #t-pause{right:calc(14px + env(safe-area-inset-right));top:12px;padding:8px 14px}
 #touch .on{background:#b8431fcc}
+#gfx-box{width:100%;text-align:left;border:1px solid #ffffff30;border-radius:8px;padding:8px 12px}
+#gfx-box summary{cursor:pointer}
+#gfx-grid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px 10px;align-items:center;margin-top:8px;font-size:14px}
+#gfx-bench{margin-top:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+#bench-out{margin:0;white-space:pre-wrap;font-family:ui-monospace,monospace}
+#gfx-grid .h{font-weight:600;text-align:center}
+#gfx-grid .c{display:flex;flex-direction:column;gap:2px}
+#gfx-grid input[type=range]{width:100%}
+#gfx-grid input[type=number]{width:100%;box-sizing:border-box;font:inherit;color:#fff;background:#ffffff1f;border:1px solid #ffffff40;border-radius:6px;padding:4px 6px}
+#gfx-grid select{padding:4px 6px}
 #settings output{white-space:nowrap;min-width:3.4em;text-align:right}
 
 /* Startbild (assets/startbild.jpg), bis zum ersten Spielen. Danach zeigt die Pause das Spiel. */
@@ -87,6 +97,13 @@ output{width:36px;text-align:right}
     <label>Umgebungsgeräusche <input id="s-fx" type="range" min="0" max="1" step="0.05"><output id="o-fx"></output></label>
     <label>Musik <input id="s-music" type="range" min="0" max="1" step="0.05"><output id="o-music"></output></label>
     <label>Grafik <select id="s-gfx"><option value="auto">Automatisch</option><option value="high">Hoch (PC)</option><option value="low">Sparsam (Handy)</option></select></label>
+    <details id="gfx-box"><summary>Grafik feinjustieren (Meter)</summary>
+     <p class="small">Die Auswahl oben lädt die Standardwerte. Hier kannst du sie ändern: Regler ziehen oder Zahl eintippen (0 bis 5000 m). Alle Entfernungen gelten ab dem Spieler und steigen von oben nach unten. Die Überblendungen von 3D, 2D und Kegeln hängen zusammen: Ändert man eine Zeile, rechnen sich die anderen mit.</p>
+     <div id="gfx-grid"></div>
+     <div id="gfx-bench"><button id="bench-go" type="button">FPS messen (je 2 s)</button>
+      <label class="small">Handy ist etwa <select id="bench-f"><option value="5">5× langsamer (Blackview?)</option><option value="10">10× langsamer (Fire-Tablet?)</option><option value="3">3× langsamer</option></select></label>
+      <pre id="bench-out" class="small"></pre>
+      <p class="small">Gemessen wird, wie schnell dein Gerät das Bild mit den Werten oben zeichnet, ohne Bildschirmtakt-Bremse (V-Sync). Die Handy-Zahl ist nur eine grobe Schätzung: Der Browser kann ein Handy nicht zuverlässig nachahmen. Eichen: Messwert am PC und die echten FPS am Handy vergleichen und den Faktor anpassen.</p></div></details>
     <p class="small">Feld anklicken, dann Taste oder Maustaste drücken. Esc bricht ab, Entf leert das Feld.</p>
     <div id="bindings"></div>
     <label>Mausempfindlichkeit <input id="s-mouse" type="range" min="0.2" max="3" step="0.05"><output id="o-mouse"></output></label>
@@ -109,11 +126,21 @@ const ACTIONS={
  jump:{name:"Springen",bit:16}, crouch:{name:"Ducken",bit:32}, fire:{name:"Schießen",bit:64},
  aim:{name:"Zielen an/aus",bit:128}, view:{name:"Ansicht wechseln",bit:256}, fullscreen:{name:"Vollbild",bit:0}};
 
+// Grafikwerte je Stufe ("high" = Desktop, "low" = Spar-Modus). Meter-Werte: 0 bis 5000.
+// treeNear/nearFade: detaillierte 3D-Bäume und Überblendung. spriteFar/spriteFade: 2D-Bäume, danach Kegel.
+// grassFar: Gras. simpleWeapon: einfachere Waffenform. bakedSky: Himmel als fertiges Bild.
+// veg: "classic" = 3D + 2D-Bilder + Kegel (bisher), "flat" = 3D + flache Polygone (bis flatFar) + Kegel.
+// msaa: Kantenglättung (0, 2, 4). maxRes: höchste Auflösung (Bildpunkte je CSS-Punkt).
+// adaptive: Auflösung passt sich den FPS an.
+const GFX_METERS=["treeNear","nearFade","spriteFar","spriteFade","grassFar","flatFar"]; // gespeicherte Meter-Werte
+const GFX_BASE={veg:"classic",flatFar:65,treeNear:32,nearFade:4,spriteFar:65,spriteFade:10,grassFar:55,simpleWeapon:false,bakedSky:true,msaa:4,maxRes:1.5,adaptive:false};
+const gfxDefaults=p=>({...GFX_BASE,...(p==="low"?{adaptive:true}:{})});
 // Standardwerte. Jede Aktion hat zwei Plätze, "" = leer.
 const DEFAULTS={
  keys:{forward:["KeyW",""],left:["KeyA",""],back:["KeyS",""],right:["KeyD",""],jump:["Space",""],
-  crouch:["ControlLeft","KeyC"],fire:["Mouse0",""],aim:["Mouse2",""],view:["Tab",""],fullscreen:["KeyF",""]},
- mouseSens:1, touchSens:1, invertY:false, touch:"auto", graphics:"auto", volFx:.8, volMusic:.5};
+  crouch:["ControlLeft","KeyC"],fire:["Mouse0",""],aim:["Mouse2",""],view:["Tab",""],fullscreen:["F11",""]},
+ mouseSens:1, touchSens:1, invertY:false, touch:"auto", graphics:"auto", volFx:.8, volMusic:.5,
+ gfx:{high:gfxDefaults("high"),low:gfxDefaults("low")}};
 const STORE="woerldsimulator.steuerung.v1";
 const STORE_OLD="united.steuerung.v1"; // früherer Name des Spiels, Einstellungen übernehmen
 
@@ -132,6 +159,12 @@ function loadSettings(){
  d.invertY=s.invertY===true;
  if(["auto","on","off"].includes(s.touch))d.touch=s.touch;
  if(["auto","high","low"].includes(s.graphics))d.graphics=s.graphics;
+ for(const p of ["high","low"]){const g=s.gfx&&s.gfx[p];if(!g||typeof g!=="object")continue;
+  for(const n of GFX_METERS)if(typeof g[n]==="number"&&g[n]>=0&&g[n]<=5000)d.gfx[p][n]=g[n];
+  for(const n of ["simpleWeapon","bakedSky","adaptive"])if(typeof g[n]==="boolean")d.gfx[p][n]=g[n];
+  if(["classic","flat"].includes(g.veg))d.gfx[p].veg=g.veg;
+  if([0,2,4].includes(g.msaa))d.gfx[p].msaa=g.msaa;
+  if(typeof g.maxRes==="number"&&g.maxRes>=.5&&g.maxRes<=3)d.gfx[p].maxRes=g.maxRes;}
  return d;
 }
 function saveSettings(){try{localStorage.setItem(STORE,JSON.stringify(settings));}catch(e){}}
@@ -162,27 +195,31 @@ function keyName(code){
 </script>
 <script>
 "use strict";
-// Grafikstufen. "hoch" für den PC, "mobil" für Handys und Tablets.
+// Grafikstufen. "high" für den PC, "low" (Spar-Modus) für Handys und Tablets.
+// Die Werte stehen in settings.js (gfxDefaults) und sind in den Einstellungen änderbar.
 // treeNear: so weit (Meter) sind Bäume detailliert, danach bis spriteFar ein 2D-Bild
 // wie in Doom (0 = nie), dahinter Kegel. ...Fade: so viele Meter dauert das Überblenden. grassFar: so weit wächst Gras.
 // bakedSky: Himmel einmal als Bild berechnen statt in jedem Bild neu.
-const QUALITY={
- high:{treeNear:65,nearFade:0,spriteFar:0,spriteFade:0,grassFar:1000,weapon:8,bakedSky:false},
- low:{treeNear:32,nearFade:4,spriteFar:110,spriteFade:10,grassFar:55,weapon:10,bakedSky:true}};
-const lowQuality=()=>settings.graphics==="low"||(settings.graphics==="auto"&&matchMedia("(pointer: coarse)").matches);
-const quality=()=>lowQuality()?QUALITY.low:QUALITY.high;
+let forceProfile=null; // nur für die Messung in den Einstellungen: "high" oder "low"
+const lowQuality=()=>forceProfile?forceProfile==="low":settings.graphics==="low"||(settings.graphics==="auto"&&matchMedia("(pointer: coarse)").matches);
+// Die Werte der gerade gültigen Stufe (Einstellungen > Grafik), mit sinnvollen Grenzen.
+function quality(){
+ const g=settings.gfx[lowQuality()?"low":"high"];
+ const flat=g.veg==="flat",spriteFar=flat?g.flatFar:g.spriteFar; // die Zwischenstufe endet je nach Art bei anderer Entfernung
+ return {...g,flat,spriteFar,nearFade:Math.min(g.nearFade,g.treeNear),spriteFade:Math.min(g.spriteFade,spriteFar),weapon:g.simpleWeapon?10:8};
+}
 
 // Auflösung: Bildpunkte je CSS-Punkt. Nur in der mobilen Stufe passt sie sich an.
 const SCALES=[.75,.9,1.1,1.3,1.5];
 const scaler={level:2,max:SCALES.length-1,min:0,slow:0,fast:0,wait:2,before:0};
-const pixelScale=()=>Math.min(devicePixelRatio||1,lowQuality()?SCALES[scaler.level]:1.5);
+const pixelScale=()=>{const q=quality();return Math.min(devicePixelRatio||1,q.adaptive?Math.min(SCALES[scaler.level],q.maxRes):q.maxRes);};
 // Nach Pause oder Drehen neu ausprobieren (das Gerät ist dann oft wieder schneller).
 function resetScaler(){Object.assign(scaler,{max:SCALES.length-1,min:0,slow:0,fast:0,wait:2,before:0});}
 
 // Wird alle halbe Sekunde mit den aktuellen FPS aufgerufen.
 function adaptScale(fps){
  const s=scaler;
- if(!lowQuality()||!playing)return;
+ if(!quality().adaptive||!playing)return;
  if(s.wait>0){s.wait--;return;}
  // Hat das letzte Absenken nichts gebracht? Dann zurück, sonst wäre es umsonst unscharf.
  if(s.before){const gain=fps/s.before;s.before=0;
@@ -332,6 +369,32 @@ void main(){vec4 a=texture(t,q);if(a.a<.15)discard;
  n=normalize(side*n.x*k.x+vec3(0,n.y,0)+vec3(-side.z,0,side.x)*n.z);
  o=vec4(shade(wp,n,a.rgb/a.a,k.y).rgb,min(1.,a.a*1.4)*dither(fade(root,eye.xz,bands.xy)*fade(root,eye.xz,bands.zw)));}`;
 
+// Flache Bäume (Vegetation "flache Polygone"): Stamm und drei Kronen-Dreiecke, einfarbig,
+// drehen sich wie die 2D-Bilder zum Spieler. Keine Textur, kein Verwerfen. Gleiche Instanzdaten wie VS_SPRITE.
+const VS_FLAT=`#version 300 es
+layout(location=4) in vec4 ip;layout(location=5) in vec2 ir;
+uniform vec3 R,U,F,eye;uniform vec2 tanv;
+out vec3 wp;flat out vec3 side,col;flat out vec2 k,root;
+const vec2 P[15]=vec2[](vec2(-.3,-.2),vec2(.3,-.2),vec2(.3,3.),vec2(-.3,-.2),vec2(.3,3.),vec2(-.3,3.),
+ vec2(-4.5,2.5),vec2(4.5,2.5),vec2(0,8.),
+ vec2(-3.6,6.),vec2(3.6,6.),vec2(0,12.),
+ vec2(-2.6,9.5),vec2(2.6,9.5),vec2(0,15.6));
+void main(){
+ int i=gl_VertexID%15;vec2 c=P[i];
+ root=ip.xz;vec2 f=normalize(ip.xz-eye.xz);side=vec3(f.y,0,-f.x);
+ float turns=ir.x/6.2831853,flip=fract(turns)<.5?1.:-1.;k=vec2(flip,ir.y);
+ col=i<6?vec3(.21,.135,.085):vec3(.08,.22,.09)*(.85+.1*float((i-6)/3));
+ wp=ip.xyz+(side*c.x+vec3(0,c.y-.2,0))*ip.w;
+ vec3 d=wp-eye;vec3 v=vec3(dot(d,R),dot(d,U),dot(d,F));
+ const float N=.12,Fa=12000.;
+ gl_Position=vec4(v.x/tanv.x,v.y/tanv.y,(v.z*(Fa+N)-2.*Fa*N)/(Fa-N),v.z);
+}`;
+const FS_FLAT=`#version 300 es
+precision highp float;in vec3 wp;flat in vec3 side,col;flat in vec2 k,root;out vec4 o;uniform vec4 bands;
+${LIGHT}${FADE}
+void main(){vec3 n=normalize(vec3(0,.7,0)+vec3(-side.z,0,side.x)*.7);
+ o=vec4(shade(wp,n,col,k.y).rgb,dither(fade(root,eye.xz,bands.xy)*fade(root,eye.xz,bands.zw)));}`;
+
 // Waffe und Hände der Ego-Ansicht.
 const VS_GUN=`#version 300 es
 layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec3 col;layout(location=3) in float sp;
@@ -409,10 +472,11 @@ function freeTargets(){
  sceneParts=[];if(scene)gl.deleteFramebuffer(scene);
  for(const x of [resolve,...half])if(x){gl.deleteTexture(x.t);gl.deleteFramebuffer(x.f);}
 }
+let msaaN=-1;
 function resize(){
  const dpr=pixelScale(),w=Math.max(4,innerWidth*dpr|0),h=Math.max(4,innerHeight*dpr|0);
- if(w===W&&h===H)return;W=cv.width=w;H=cv.height=h;freeTargets();
- const n=Math.min(4,gl.getParameter(gl.MAX_SAMPLES));
+ const n=Math.min(quality().msaa,gl.getParameter(gl.MAX_SAMPLES));
+ if(w===W&&h===H&&n===msaaN)return;W=cv.width=w;H=cv.height=h;msaaN=n;freeTargets();
  scene=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,scene);
  for(const [fmt,at] of [[gl.RGBA8,gl.COLOR_ATTACHMENT0],[gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]]){
   const r=gl.createRenderbuffer();sceneParts.push(r);gl.bindRenderbuffer(gl.RENDERBUFFER,r);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,n,fmt,w,h);
@@ -476,8 +540,20 @@ function drawTreeFades(R,U,F,eye,tanv,q){
   if(mesh<7)gl.uniform2f(p.u.band,q.treeNear,solid);else gl.uniform2f(p.u.band,q.spriteFar-q.spriteFade,q.spriteFar);
   gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,m.inst);gl.bufferData(gl.ARRAY_BUFFER,f32(X.inst(inst),n),gl.STREAM_DRAW);
   gl.drawElementsInstanced(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0,n/6);}
- drawSprites(R,U,F,eye,tanv,[solid-q.nearFade,solid,q.spriteFar+q.spriteFade,q.spriteFar]);
+ (q.flat?drawFlat:drawSprites)(R,U,F,eye,tanv,[solid-q.nearFade,solid,q.spriteFar+q.spriteFade,q.spriteFar]);
  gl.colorMask(true,true,true,true);gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+}
+// Flache Bäume: dieselben Instanzen wie bei den 2D-Bildern, aber ohne Textur (siehe VS_FLAT).
+let flatVao=null,flatBuf=null;
+function drawFlat(R,U,F,eye,tanv,bands){
+ const n=X.inst_len(8);if(!n)return;
+ if(!flatVao){flatVao=gl.createVertexArray();flatBuf=gl.createBuffer();gl.bindVertexArray(flatVao);gl.bindBuffer(gl.ARRAY_BUFFER,flatBuf);
+  for(const [a,c,o] of [[4,4,0],[5,2,16]]){gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,c,gl.FLOAT,false,24,o);gl.vertexAttribDivisor(a,1);}}
+ const p=P.flat;gl.useProgram(p.p);gl.bindVertexArray(flatVao);
+ gl.bindBuffer(gl.ARRAY_BUFFER,flatBuf);gl.bufferData(gl.ARRAY_BUFFER,f32(X.inst(8),n),gl.STREAM_DRAW);
+ gl.uniform3fv(p.u.R,R);gl.uniform3fv(p.u.U,U);gl.uniform3fv(p.u.F,F);gl.uniform3fv(p.u.eye,eye);gl.uniform2fv(p.u.tanv,tanv);gl.uniform3fv(p.u.sun,SUN);
+ gl.uniform4fv(p.u.bands,bands);
+ gl.drawArraysInstanced(gl.TRIANGLES,0,15,n/6);
 }
 function drawSprites(R,U,F,eye,tanv,bands){
  const n=X.inst_len(8);if(!n)return;
@@ -510,7 +586,7 @@ function drawSky(R,U,F,tanv){
 
 // Einmal beim Start: Shader übersetzen und alle Formen hochladen.
 function initRenderer(){
- P={sky:prog(VS_FULL,FS_SKY),skyBake:prog(VS_FULL,FS_SKY_BAKE),skyTex:prog(VS_FULL,FS_SKY_TEX),snap:prog(VS_SNAP,FS_SNAP),sprite:prog(VS_SPRITE,FS_SPRITE),fade:prog(VS_MESH_FADE,FS_MESH_FADE),mesh:prog(VS_MESH,FS_MESH),gun:prog(VS_GUN,FS_GUN),fx:prog(VS_FX,FS_FX),
+ P={sky:prog(VS_FULL,FS_SKY),skyBake:prog(VS_FULL,FS_SKY_BAKE),skyTex:prog(VS_FULL,FS_SKY_TEX),snap:prog(VS_SNAP,FS_SNAP),sprite:prog(VS_SPRITE,FS_SPRITE),flat:prog(VS_FLAT,FS_FLAT),fade:prog(VS_MESH_FADE,FS_MESH_FADE),mesh:prog(VS_MESH,FS_MESH),gun:prog(VS_GUN,FS_GUN),fx:prog(VS_FX,FS_FX),
     bright:prog(VS_FULL,FS_BRIGHT),blur:prog(VS_FULL,FS_BLUR),comp:prog(VS_FULL,FS_COMP)};
  for(let i=0;i<MESH_COUNT;i++)meshes.push(upload(i));
  fxVao=gl.createVertexArray();gl.bindVertexArray(fxVao);fxBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,fxBuf);
@@ -523,7 +599,7 @@ function viewTan(aim){const th=Math.tan((38-12*aim)*Math.PI/180),asp=W/H,x=Math.
 // Ein Bild: Welt, Figur, Himmel, Einschläge, Waffe, zum Schluss Bloom.
 function draw(){
  const q=quality();if(q.bakedSky&&!skyTex)bakeSky();
- if(q.spriteFar&&!sprites)bakeSprites();
+ if(q.spriteFar&&!q.flat&&!sprites)bakeSprites();
  resize();
  const s=Array.from(f32(X.state(),24)),eye=s.slice(0,3),R=s.slice(3,6),U=s.slice(6,9),F=s.slice(9,12),[aim,recoil,flash,walk]=s.slice(12,16),third=s[17]>.5;
  const asp=W/H,tanv=viewTan(aim);
@@ -923,8 +999,78 @@ function showSettings(){
  $("s-mouse").value=settings.mouseSens;$("o-mouse").textContent=settings.mouseSens.toFixed(2);
  $("s-touch").value=settings.touchSens;$("o-touch").textContent=settings.touchSens.toFixed(2);
  $("s-invert").checked=settings.invertY;$("s-mode").value=settings.touch;$("s-gfx").value=settings.graphics;
+ showGfx();
  for(const [id,n] of VOLUMES){$("s-"+id).value=settings[n];$("o-"+id).textContent=Math.round(settings[n]*100)+" %";}
 }
+// Feinabstimmung der Grafik: je Zeile ein Wert, links Desktop, rechts Spar-Modus.
+// Die Entfernungen zeigen wir aufsteigend als Meter ab Spieler. Gespeichert werden sie
+// als Ende + Überblendungslänge (settings.js), deshalb hier die Umrechnung je Zeile.
+const GFX_REFRESH=[];
+const pick=n=>({get:g=>g[n],set:(g,v)=>{g[n]=v;}});
+const GFX_DIST=[
+ ["2D-Bäume / flache Bäume: blenden ein ab",{get:g=>g.treeNear-2*g.nearFade,
+   set:(g,v)=>{g.nearFade=(g.treeNear-Math.min(v,g.treeNear))/2;}}],
+ ["3D-Bäume: voll sichtbar bis",{get:g=>g.treeNear-g.nearFade,
+   set:(g,v)=>{g.nearFade=Math.max(0,g.treeNear-v);}}],
+ ["3D-Bäume: ganz weg ab",{get:g=>g.treeNear,
+   set:(g,v)=>{const solid=Math.min(g.treeNear-g.nearFade,v);g.treeNear=v;g.nearFade=v-solid;}}],
+ ["Kegel-Bäume (2D/3D): blenden ein ab",{get:g=>g.spriteFar-g.spriteFade,
+   set:(g,v)=>{g.spriteFade=Math.max(0,g.spriteFar-v);}}],
+ ["Kegel-Bäume (2D/3D): voll sichtbar ab",{get:g=>g.spriteFar,
+   set:(g,v)=>{const start=Math.min(g.spriteFar-g.spriteFade,v);g.spriteFar=v;g.spriteFade=v-start;}}],
+ ["2D-Bäume (2D/3D): ganz weg ab",{get:g=>g.spriteFar+g.spriteFade,
+   set:(g,v)=>{g.spriteFade=Math.max(0,v-g.spriteFar);}}],
+ ["Flache Bäume: sichtbar bis (danach Kegel)",pick("flatFar")],
+ ["Gras: sichtbar bis",pick("grassFar")]];
+function gfxCell(p,acc,min,max,step){
+ const g=settings.gfx[p],box=document.createElement("div");box.className="c";
+ const r=document.createElement("input"),t=document.createElement("input");
+ r.type="range";t.type="number";for(const x of [r,t]){x.min=min;x.max=max;x.step=step;}
+ const show=()=>{const v=Math.round(acc.get(g)*100)/100;r.value=v;if(document.activeElement!==t)t.value=v;};
+ const set=v=>{if(!(v>=min))v=min;acc.set(g,Math.min(max,v));saveSettings();GFX_REFRESH.forEach(f=>f());};
+ r.oninput=()=>set(+r.value);t.oninput=()=>{if(t.value!=="")set(+t.value);};t.onchange=show;
+ GFX_REFRESH.push(show);show();box.append(t,r);return box;
+}
+function gfxCheck(p,n){
+ const c=document.createElement("input");c.type="checkbox";c.checked=settings.gfx[p][n];
+ c.onchange=()=>{settings.gfx[p][n]=c.checked;saveSettings();};return c;
+}
+function showGfx(){
+ const grid=$("gfx-grid");grid.textContent="";GFX_REFRESH.length=0;
+ const add=(el,cls)=>{if(typeof el==="string"){const s=document.createElement("span");s.textContent=el;if(cls)s.className=cls;el=s;}grid.append(el);};
+ add("");add("Desktop","h");add("Spar-Modus","h");
+ add("Vegetation");
+ for(const p of ["high","low"]){const s=document.createElement("select");
+  for(const [v,t] of [["classic","2D/3D"],["flat","flache Polygone"]]){const o=document.createElement("option");o.value=v;o.textContent=t;s.append(o);}
+  s.value=settings.gfx[p].veg;s.onchange=()=>{settings.gfx[p].veg=s.value;saveSettings();};add(s);}
+ for(const [name,acc] of GFX_DIST){add(name);for(const p of ["high","low"])add(gfxCell(p,acc,0,5000,1));}
+ add("Auflösung höchstens (1 = Bildschirmpunkt)");for(const p of ["high","low"])add(gfxCell(p,pick("maxRes"),.5,3,.05));
+ add("Kantenglättung (0, 2 oder 4)");
+ for(const p of ["high","low"]){const s=document.createElement("select");
+  for(const v of [0,2,4]){const o=document.createElement("option");o.value=v;o.textContent=v?v+"x":"aus";s.append(o);}
+  s.value=settings.gfx[p].msaa;s.onchange=()=>{settings.gfx[p].msaa=+s.value;saveSettings();};add(s);}
+ for(const [n,name] of [["adaptive","Auflösung passt sich den FPS an"],["bakedSky","Himmel als fertiges Bild"],["simpleWeapon","Einfache Waffenform"]]){
+  add(name);for(const p of ["high","low"])add(gfxCheck(p,n));}
+}
+// Messung: so schnell zeichnet dieses Gerät das Bild mit den Werten jeder Stufe, ohne V-Sync.
+// Handy-Schätzung = Messwert durch den gewählten Faktor (grob, siehe Hinweis in der Box).
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function benchProfile(p,ms){
+ forceProfile=p;resetScaler();const px=new Uint8Array(4);
+ const once=()=>{draw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);};
+ for(let i=0;i<5;i++)once();           // Aufwärmen (Puffer anlegen, Himmel/2D-Bäume backen)
+ let n=0,t0=performance.now(),t;
+ do{for(let i=0;i<10;i++){once();n++;}t=performance.now();await sleep(0);}while(t-t0<ms);
+ forceProfile=null;return (t-t0)/n;
+}
+$("bench-go").onclick=async()=>{
+ const out=$("bench-out"),f=+$("bench-f").value,btn=$("bench-go");btn.disabled=true;
+ const res={};
+ for(const [p,name] of [["high","Desktop"],["low","Spar-Modus"]]){out.textContent="Messe "+name+" …";res[p]=await benchProfile(p,2000);}
+ resetScaler();
+ out.textContent=[["high","Desktop   "],["low","Spar-Modus"]].map(([p,n])=>n+": "+(1000/res[p]).toFixed(0)+" FPS ("+res[p].toFixed(1)+" ms/Bild) → Handy ≈ "+(1000/res[p]/f).toFixed(0)+" FPS").join("\n");
+ btn.disabled=false;
+};
 // Die nächste gedrückte Taste (oder Maustaste) landet auf diesem Platz.
 function waitForKey(button,id,slot){
  button.textContent="Taste drücken …";button.classList.add("wait");button.blur();
@@ -941,7 +1087,10 @@ $("s-touch").oninput=e=>{settings.touchSens=+e.target.value;$("o-touch").textCon
 for(const [id,n] of VOLUMES)$("s-"+id).oninput=e=>{settings[n]=+e.target.value;$("o-"+id).textContent=Math.round(settings[n]*100)+" %";saveSettings();previewSound();};
 $("s-invert").onchange=e=>{settings.invertY=e.target.checked;saveSettings();};
 $("s-mode").onchange=e=>{settings.touch=e.target.value;saveSettings();};
-$("s-gfx").onchange=e=>{settings.graphics=e.target.value;saveSettings();};
+// Die Auswahl lädt die Standardwerte der gewählten Stufe (Automatisch: beide), Feinabstimmung danach in der Box.
+$("s-gfx").onchange=e=>{settings.graphics=e.target.value;
+ for(const p of ["high","low"])if(e.target.value==="auto"||e.target.value===p)settings.gfx[p]=gfxDefaults(p);
+ saveSettings();showGfx();};
 
 showHint();
 // Echte Tastenbeschriftung holen (Chrome und Edge), danach Anzeige auffrischen.
