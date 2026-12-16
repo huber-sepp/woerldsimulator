@@ -38,18 +38,20 @@ button.main:hover:enabled{background:#cf5128}
 /* Touch-Steuerung: nur sichtbar, wenn gespielt wird und Touch aktiv ist */
 #touch{display:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .playing.touch #touch{display:block}
-#pad,#actions,#t-pause,#t-map{position:fixed;touch-action:none}
+#pad,#actions,#t-pause,#t-map,#t-mp{position:fixed;touch-action:none}
 #pad{left:calc(18px + env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));width:174px;height:174px;border-radius:50%;background:#0003}
 #pad b{position:absolute;width:56px;height:56px;line-height:56px;text-align:center;font-size:20px;border-radius:12px;background:#ffffff2e;border:1px solid #ffffff50;box-sizing:border-box;pointer-events:none}
 #pad b:nth-child(1){left:59px;top:0}#pad b:nth-child(2){left:0;top:59px}
 #pad b:nth-child(3){left:59px;bottom:0}#pad b:nth-child(4){right:0;top:59px}
 #actions{right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #actions button{width:84px;height:58px;padding:0;font-size:14px;touch-action:none}
-#t-pause,#t-map{top:10px;width:46px;height:42px;padding:0;display:flex;align-items:center;justify-content:center;background:#0006}
+#t-pause,#t-map,#t-mp{top:10px;width:46px;height:42px;padding:0;display:flex;align-items:center;justify-content:center;background:#0006}
 #t-pause{left:calc(12px + env(safe-area-inset-left))}
 #t-map{right:calc(12px + env(safe-area-inset-right))}
+#t-mp{right:calc(66px + env(safe-area-inset-right))}
 /* Am Handy steht die FPS-Zeile oben in der Mitte, zwischen Pause und Karte. */
 .playing.touch #hud{left:50%;transform:translateX(-50%);top:22px;white-space:nowrap;font-size:11px}
+@media (max-width:560px){.playing.touch #hud{top:60px}}
 
 /* Karte (js/map.js). Ihre Zahlen stehen links und oben am Rand, darum rücken die Knöpfe dort ein. */
 #map{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;touch-action:none}
@@ -58,9 +60,20 @@ button.main:hover:enabled{background:#cf5128}
 body.map #dot{display:none!important}
 body.map #hud{top:30px}
 body.map.touch #t-pause{top:30px;left:calc(34px + env(safe-area-inset-left))}
-body.map.touch #t-map{top:30px}
+body.map.touch #t-map,body.map.touch #t-mp{top:30px}
 body.map:not(.touch) #hud{left:34px}
 body.map #pad,body.map #actions{display:none}
+
+/* Musik-Player. "behind": hinter dem Spielbild, unsichtbar, spielt aber weiter. */
+#mp{position:fixed;inset:0;z-index:10;display:flex;overflow:auto;padding:10px;box-sizing:border-box;background:#000c}
+#mp.behind{z-index:-1;pointer-events:none}
+#mp-panel{margin:auto;width:min(420px,100%);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+#mp-frame{width:100%;height:220px;background:#111;border-radius:8px;overflow:hidden;flex:none}
+#mp-frame iframe{width:100%;height:100%;border:0}
+#mp-form{display:flex;gap:8px;width:100%}
+#mp-url{flex:1;min-width:0;font:inherit;color:#fff;background:#ffffff1f;border:1px solid #ffffff40;border-radius:8px;padding:8px 10px}
+#mp .row{margin:0}
+body.mp #pad,body.mp #actions{display:none}
 #touch .on{background:#b8431fcc}
 #settings details{width:100%;box-sizing:border-box;text-align:left;border:1px solid #ffffff30;border-radius:8px;padding:8px 12px}
 #settings summary{cursor:pointer;font-size:17px}
@@ -95,6 +108,19 @@ body.map #pad,body.map #actions{display:none}
   </div>
   <button id="t-pause" aria-label="Pause">II</button>
   <button id="t-map" aria-label="Karte"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M2.5 12h19M4.2 6.8h15.6M4.2 17.2h15.6"/></svg></button>
+  <button id="t-mp" aria-label="Musik-Player"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l11-2v13"/><ellipse cx="6" cy="18" rx="3" ry="2.6"/><ellipse cx="17" cy="16" rx="3" ry="2.6"/></svg></button>
+</div>
+
+<!-- Musik-Player (js/musik.js). Geschlossen liegt sie hinter dem Spielbild. -->
+<div id="mp" class="behind" inert>
+  <div id="mp-panel">
+    <div id="mp-frame"></div>
+    <form id="mp-form"><input id="mp-url" type="text" inputmode="url" autocomplete="off" placeholder="Link oder Einbettungscode" aria-label="Link oder Einbettungscode"><button class="main">Abspielen</button></form>
+    <div class="row"><button id="mp-stop" type="button">Stopp</button><button id="mp-del" type="button">Link löschen</button><button id="mp-close" type="button">Schließen</button></div>
+    <p id="mp-msg" class="small" role="status"></p>
+    <p class="small">Bleibt das Feld leer oder grau, erlaubt die Seite kein Einbetten. Nimm dann ihren Einbettungscode („Teilen → Einbetten“).</p>
+    <p class="small">Beim Abspielen verbindet sich dein Browser mit dem Anbieter des Links. Der Link wird nur auf diesem Gerät gespeichert. Für die Inhalte und ihre Rechte sind die jeweiligen Anbieter verantwortlich.</p>
+  </div>
 </div>
 
 <!-- Startbildschirm und Einstellungen (js/menu.js) -->
@@ -103,6 +129,7 @@ body.map #pad,body.map #actions{display:none}
     <h1>WörldSimulator</h1>
     <button id="play" class="main" disabled>Spielen</button>
     <button id="open-settings">Einstellungen</button>
+    <button id="open-mp">Musik-Player</button>
     <p id="hint"></p><p id="load">Welt wird gebaut …</p>
   </div>
   <div id="settings" class="screen" hidden>
@@ -154,7 +181,8 @@ let is_server=true;
 const ACTIONS={
  forward:{name:"Vorwärts",bit:1}, left:{name:"Links",bit:4}, back:{name:"Rückwärts",bit:2}, right:{name:"Rechts",bit:8},
  jump:{name:"Springen",bit:16}, crouch:{name:"Ducken",bit:32}, fire:{name:"Schießen",bit:64},
- aim:{name:"Zielen an/aus",bit:128}, view:{name:"Ansicht wechseln",bit:256}, map:{name:"Karte",bit:0}, fullscreen:{name:"Vollbild",bit:0}};
+ aim:{name:"Zielen an/aus",bit:128}, view:{name:"Ansicht wechseln",bit:256}, map:{name:"Karte",bit:0},
+ music:{name:"Musik-Player",bit:0}, fullscreen:{name:"Vollbild",bit:0}};
 
 // Grafikwerte je Stufe ("high" = Desktop, "low" = Spar-Modus).
 // treeFar: Bäume (Kegel mit Stamm) werden bis so weit gezeichnet, dahinter gar nicht. grassFar: Gras.
@@ -172,8 +200,8 @@ const WORLD_DEFAULTS={seed:20261213,treeSpacing:16,treeThreshold:.4,hollowCount:
 // Standardwerte. Jede Aktion hat zwei Plätze, "" = leer.
 const DEFAULTS={
  keys:{forward:["KeyW",""],left:["KeyA",""],back:["KeyS",""],right:["KeyD",""],jump:["Space",""],
-  crouch:["ControlLeft","KeyC"],fire:["Mouse0",""],aim:["Mouse2",""],view:["Tab",""],map:["KeyM",""],fullscreen:["F11",""]},
- crosshair:false, speed:1, mouseSens:1, touchSens:1, invertY:false, touch:"auto", graphics:"auto", volFx:.8, volMusic:.5,
+  crouch:["ControlLeft",""],fire:["Mouse0",""],aim:["Mouse2",""],view:["Tab",""],map:["KeyM",""],music:["Semicolon",""],fullscreen:["F11",""]},
+ v:3, crosshair:false, speed:1, mouseSens:1, touchSens:1, invertY:false, touch:"auto", graphics:"auto", volFx:.8, volMusic:0,
  gfx:{high:gfxDefaults("high"),low:gfxDefaults("low")},
  world:WORLD_DEFAULTS, enemies:true};
 const STORE="woerldsimulator.steuerung.v1";
@@ -189,9 +217,13 @@ function loadSettings(){
  if(!s||typeof s!=="object")return d;
  for(const id in d.keys){const k=s.keys&&s.keys[id];
   if(Array.isArray(k)&&k.length===2&&k.every(c=>typeof c==="string"))d.keys[id]=k;}
+ // Bis Stand 1 lag Ducken zusätzlich auf C. Wer das nie geändert hat, bekommt den neuen Standard.
+ if(!(s.v>=2)&&d.keys.crouch.join()==="ControlLeft,KeyC")d.keys.crouch=[...DEFAULTS.keys.crouch];
  // Zahlen dürfen beliebig sein (ohne Grenzen im Menü), nur endlich müssen sie sein.
  const num=v=>typeof v==="number"&&Number.isFinite(v);
  for(const n of ["speed","mouseSens","touchSens","volFx","volMusic"])if(num(s[n]))d[n]=s[n];
+ // Bis Stand 2 war die Musik von Haus aus 0,5: unverändert übernommen wird sie jetzt still.
+ if(!(s.v>=3)&&d.volMusic===.5)d.volMusic=0;
  d.invertY=s.invertY===true;d.crosshair=s.crosshair===true;
  if(["auto","on","off"].includes(s.touch))d.touch=s.touch;
  if(["auto","high","low"].includes(s.graphics))d.graphics=s.graphics;
@@ -226,6 +258,7 @@ const KEYNAMES={"":"–",Mouse0:"Linke Maustaste",Mouse1:"Mittlere Maustaste",Mo
 function keyName(code){
  if(code in KEYNAMES)return KEYNAMES[code];
  const l=layout&&layout.get(code);
+ if(!l&&code==="Semicolon")return "Ö"; // Browser ohne Tastaturabfrage (Firefox)
  return l?l.toUpperCase():code.replace(/^(Key|Digit)/,"").replace(/^Numpad/,"Num ");
 }
 </script>
@@ -621,6 +654,7 @@ const RATE=44100;
 // Etwas versetzt, damit beide sicher im Stück liegen (siehe tools/musik.py).
 const INTRO=39.724150, LOOP=26.482766, LOOP_START=INTRO+.2;
 let ac=null,outFx,outMusic,steps=[],shots=[],splats=[],musicData=null,voiceData=null,audible=false,previewUntil=0;
+let mpPlaying=false; // läuft der Musik-Player (musik.js), schweigt die eigene Musik
 let lastKills=0,lastShots=0,lastStep=0,wasGround=true;
 
 // --- Bausteine zum Berechnen von Klängen ---
@@ -717,7 +751,7 @@ function applyVolume(){
  if(!ac)return;
  const on=audible?1:0;
  outFx.gain.setTargetAtTime(on*settings.volFx**2,ac.currentTime,.08);
- outMusic.gain.setTargetAtTime(on*settings.volMusic**2,ac.currentTime,.08);
+ outMusic.gain.setTargetAtTime((mpPlaying?0:on)*settings.volMusic**2,ac.currentTime,.08);
 }
 // Im Menü ist Ruhe; beim Verstellen eines Reglers hört man kurz das Ergebnis.
 function previewSound(){startSound();previewUntil=performance.now()+3000;soundState();applyVolume();}
@@ -793,13 +827,13 @@ const bitsFor=code=>actionsFor(code).reduce((b,id)=>b|ACTIONS[id].bit,0);
 function takeInput(){
  let bits=touchBits|pulse;for(const c of held)bits|=bitsFor(c);
  // Bei offener Karte kann man weiterlaufen, aber nicht schießen, zielen, die Ansicht wechseln oder sich umsehen.
- if(mapView.open){bits&=~(64|128|256);lookX=lookY=0;}
+ if(mapView.open||mpOpen){bits&=~(64|128|256);lookX=lookY=0;}
  const r=[bits,lookX,lookY];pulse=0;lookX=lookY=0;return r;
 }
 function look(dx,dy,sens){lookX+=dx*sens;lookY+=dy*sens*(settings.invertY?-1:1);}
 function releaseAll(){held.clear();touchBits=0;pulse=0;lookX=lookY=0;}
 
-function press(code){held.add(code);pulse|=bitsFor(code);const a=actionsFor(code);if(a.includes("fullscreen"))toggleFullscreen();if(a.includes("map"))toggleMap();}
+function press(code){held.add(code);pulse|=bitsFor(code);const a=actionsFor(code);if(a.includes("fullscreen"))toggleFullscreen();if(a.includes("map"))toggleMap();if(a.includes("music"))openMp();}
 
 async function enterFullscreen(){
  try{await document.documentElement.requestFullscreen();
@@ -811,13 +845,20 @@ function toggleFullscreen(){document.fullscreenElement?document.exitFullscreen()
 
 addEventListener("keydown",e=>{
  if(capture){e.preventDefault();if(!e.repeat)capture(e.code);return;}
+ // Im Musik-Fenster wird getippt: Tasten gehören dem Eingabefeld.
+ // Zu mit Esc oder der Player-Taste, außer diese Taste gehört gerade zum Link.
+ if(mpOpen){
+  const typing=e.target.tagName==="INPUT"&&/^[\w\-.\/?:=&%]$/.test(e.key);
+  if(e.code==="Escape"||(!e.repeat&&!typing&&actionsFor(e.code).includes("music"))){e.preventDefault();leaveMp();}
+  return;
+ }
  if(!playing)return;
  e.preventDefault();if(!e.repeat)press(e.code);
 });
 addEventListener("keyup",e=>held.delete(e.code));
 addEventListener("mousedown",e=>{
  if(capture){e.preventDefault();capture("Mouse"+e.button);return;}
- if(playing&&!touchActive()){e.preventDefault();press("Mouse"+e.button);}
+ if(playing&&!touchActive()&&!mpOpen){e.preventDefault();press("Mouse"+e.button);}
 });
 addEventListener("mouseup",e=>{
  // Seitentasten der Maus sollen nicht "Zurück" im Browser auslösen.
@@ -829,9 +870,10 @@ addEventListener("mousemove",e=>{
  if(!playing||touchActive()||Math.abs(e.movementX)>=300||Math.abs(e.movementY)>=300)return;
  // Karte offen: rechte Maustaste halten und ziehen verschiebt sie.
  if(mapView.open){if(e.buttons&2)panMap(e.movementX,e.movementY);}else look(e.movementX,e.movementY,settings.mouseSens);});
-addEventListener("wheel",e=>{if(!playing)return;e.preventDefault();
+addEventListener("wheel",e=>{if(!playing||mpOpen)return;e.preventDefault();
  if(mapView.open)zoomMap(Math.exp(-e.deltaY*(e.deltaMode?.05:.0015)),innerWidth/2,innerHeight/2);},{passive:false});
-addEventListener("contextmenu",e=>e.preventDefault());
+// Außer im Eingabefeld: dort braucht man das Menü zum Einfügen.
+addEventListener("contextmenu",e=>{if(e.target.tagName!=="INPUT")e.preventDefault();});
 addEventListener("blur",releaseAll);
 // Sicherheitsnetz, falls Strg+W doch den Tab schließen will.
 addEventListener("beforeunload",e=>{if(playing){e.preventDefault();e.returnValue="";}});
@@ -1021,13 +1063,84 @@ for(const t of ["pointerup","pointercancel"])mapCanvas.addEventListener(t,e=>map
 </script>
 <script>
 "use strict";
+// Musik-Player (Knopf mit der Note, Taste und Menüpunkt "Musik-Player"). Von Haus aus leer:
+// Erst wenn der Spieler selbst einen Link einträgt, wird etwas geladen. Erlaubt ist jede Webadresse
+// (auch die eigene Seite) oder der Einbettungscode eines Anbieters. Die Seite läuft im Rahmen mit
+// "sandbox", sie kann das Spiel also nicht auf eine andere Adresse umleiten. Geschlossen liegt das
+// Fenster per z-Index hinter dem Spielbild und spielt weiter; der Rahmen darf dabei nicht umgehängt
+// werden, sonst lädt er neu.
+// Alles bleibt auf dem Gerät, der Server (Mehrspieler) weiß davon nichts.
+const MP_STORE="woerldsimulator.player.v1";
+let mpOpen=false;
+let mpSaved={url:"",on:false};
+try{const s=JSON.parse(localStorage.getItem(MP_STORE));if(s&&typeof s.url==="string")mpSaved={url:s.url,on:s.on===true};}catch(e){}
+const mpSave=()=>{try{localStorage.setItem(MP_STORE,JSON.stringify(mpSaved));}catch(e){}};
+const mpLoaded=()=>!!$("mp-frame").firstElementChild;
+
+// Eingabe -> Adresse für den Rahmen, oder null. Aus Einbettungscode (<iframe …>) zählt nur src.
+// "autoplay=1" verstehen viele Player, andere Seiten beachten es nicht.
+function mpEmbed(text){
+ let t=text.trim();
+ const code=t.match(/<iframe[^>]*\ssrc\s*=\s*["']([^"']+)["']/i);
+ if(code)t=code[1].replace(/&amp;/g,"&");
+ else if(/[\s<>]/.test(t))return null;
+ if(t.startsWith("//"))t="https:"+t;else if(!/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(t))t="https://"+t;
+ let u;try{u=new URL(t);}catch(e){return null;}
+ if(!/^https?:$/.test(u.protocol)||!u.hostname.includes(".")&&u.hostname!=="localhost")return null;
+ if(!u.searchParams.has("autoplay"))u.searchParams.set("autoplay","1");
+ return u.href;
+}
+function mpLoad(src){
+ const f=document.createElement("iframe");
+ f.title="Musik-Player";f.setAttribute("sandbox","allow-scripts allow-same-origin allow-popups allow-forms allow-presentation");f.allow="autoplay; encrypted-media";f.referrerPolicy="strict-origin-when-cross-origin";f.src=src;
+ $("mp-frame").replaceChildren(f);mpPlaying=true;applyVolume(); // die Spielmusik macht Platz
+}
+function mpUnload(){$("mp-frame").textContent="";mpPlaying=false;applyVolume();}
+
+function openMp(){
+ if(mpOpen)return;
+ closeMap();releaseAll();setPad(0);padId=null;
+ mpOpen=true;document.body.classList.add("mp");$("mp").classList.remove("behind");$("mp").inert=false;
+ // Im Spiel am PC die Maus freigeben, damit man klicken kann (kein Wechsel ins Pausenmenü, siehe menu.js).
+ if(document.pointerLockElement)document.exitPointerLock();
+ $("mp-url").value=mpSaved.url;
+ $("mp-msg").textContent=location.protocol==="file:"?"Hinweis: Manche Anbieter spielen nicht ab, wenn das Spiel als lokale Datei geöffnet ist.":"";
+}
+function closeMp(){
+ if(!mpOpen)return;
+ mpOpen=false;document.body.classList.remove("mp");$("mp").classList.add("behind");$("mp").inert=true;
+ if(document.activeElement)document.activeElement.blur();
+}
+// Vom Spieler geschlossen: am PC im laufenden Spiel die Maus wieder fangen, sonst Pause.
+function leaveMp(){
+ closeMp();
+ if(!playing||touchActive()||document.pointerLockElement)return;
+ const r=cv.requestPointerLock();
+ if(r&&r.catch)r.catch(()=>setPlaying(false));
+}
+// Beim Klick auf "Spielen": lief die Musik zuletzt, geht sie wieder an.
+function mpResume(){const src=mpSaved.on&&!mpLoaded()&&mpEmbed(mpSaved.url);if(src)mpLoad(src);}
+
+$("mp-form").onsubmit=e=>{
+ e.preventDefault();const url=$("mp-url").value,src=mpEmbed(url);
+ if(!src){$("mp-msg").textContent="Das ist keine Webadresse.";return;}
+ mpSaved={url:url.trim(),on:true};mpSave();mpLoad(src);$("mp-msg").textContent="";
+};
+$("mp-stop").onclick=()=>{mpSaved.on=false;mpSave();mpUnload();};
+$("mp-del").onclick=()=>{mpSaved={url:"",on:false};mpSave();mpUnload();$("mp-url").value="";};
+$("mp-close").onclick=leaveMp;
+$("open-mp").onclick=openMp;
+$("t-mp").addEventListener("click",openMp);
+</script>
+<script>
+"use strict";
 // Startbildschirm und Einstellungen.
 
 // Wechselt zwischen Spiel und Menü.
 function setPlaying(v){
  playing=v;resetScaler();soundState();
  if(v)document.body.classList.remove("fresh");releaseAll();resetTouch();
- if(!v)closeMap();
+ closeMp();if(!v)closeMap();
  document.body.classList.toggle("playing",v);
  document.body.classList.toggle("touch",touchActive());
  if(!v){$("play").textContent="Weiterspielen";showScreen("start");}
@@ -1043,12 +1156,12 @@ function showHint(){
  $("hint").textContent=touchActive()
   ?"Links unten laufen · wischen zum Umschauen · Ziel antippen zum Schießen"
   :["forward","left","back","right"].map(k).join(" ")+" laufen · "+k("jump")+" springen · "+k("crouch")+" ducken · "+k("fire")+" schießen · "
-   +k("aim")+" zielen · "+k("map")+" Karte · "+k("view")+" Ansicht wechseln · "+k("fullscreen")+" Vollbild · Esc Pause";
+   +k("aim")+" zielen · "+k("map")+" Karte · "+k("music")+" Musik · "+k("view")+" Ansicht wechseln · "+k("fullscreen")+" Vollbild · Esc Pause";
 }
 
 // --- Spielen ---
 $("play").onclick=()=>{
- startSound();
+ startSound();mpResume();
  if(touchActive()){setPlaying(true);enterFullscreen();return;}
  // Zuerst die Maus fangen (braucht den frischen Klick), dann Vollbild.
  const r=cv.requestPointerLock();
@@ -1058,7 +1171,7 @@ $("play").onclick=()=>{
 document.addEventListener("pointerlockchange",()=>{
  const locked=document.pointerLockElement===cv;
  if(locked)$("load").textContent="";
- if(locked||!touchActive())setPlaying(locked);
+ if(locked||(!touchActive()&&!mpOpen))setPlaying(locked);
 });
 
 // --- Steuerung einstellen ---
