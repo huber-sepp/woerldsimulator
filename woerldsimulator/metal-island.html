@@ -80,8 +80,6 @@ body.mp #pad,body.mp #actions{display:none}
 #settings details>*+*{margin-top:8px}
 #settings input[type=number]{width:110px;box-sizing:border-box;font:inherit;color:#fff;background:#ffffff1f;border:1px solid #ffffff40;border-radius:6px;padding:4px 6px}
 #gfx-grid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px 10px;align-items:center;margin-top:8px;font-size:14px}
-#gfx-bench{margin-top:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
-#bench-out{margin:0;white-space:pre-wrap;font-family:ui-monospace,monospace}
 #gfx-grid .h{font-weight:600;text-align:center}
 #gfx-grid input[type=number]{width:100%}
 #gfx-grid select{padding:4px 6px}
@@ -140,11 +138,7 @@ body.mp #pad,body.mp #actions{display:none}
     <details id="box-gfx"><summary>Grafik</summary>
      <label>Stufe <select id="s-gfx"><option value="auto">Automatisch</option><option value="high">Hoch (PC)</option><option value="low">Sparsam (Handy)</option></select></label>
      <p class="small">Die Auswahl lädt die Standardwerte der Stufe. Darunter kannst du sie ändern: Zahl eintippen, Meter gelten ab dem Spieler. Was weiter weg ist, wird nicht gezeichnet.</p>
-     <div id="gfx-grid"></div>
-     <div id="gfx-bench"><button id="bench-go" type="button">FPS messen (je 2 s)</button>
-      <label class="small">Handy ist etwa <select id="bench-f"><option value="5">5× langsamer (Blackview?)</option><option value="10">10× langsamer (Fire-Tablet?)</option><option value="3">3× langsamer</option></select></label>
-      <pre id="bench-out" class="small"></pre>
-      <p class="small">Gemessen wird, wie schnell dein Gerät das Bild mit den Werten oben zeichnet, ohne Bildschirmtakt-Bremse (V-Sync). Die Handy-Zahl ist nur eine grobe Schätzung: Der Browser kann ein Handy nicht zuverlässig nachahmen. Eichen: Messwert am PC und die echten FPS am Handy vergleichen und den Faktor anpassen.</p></div></details>
+     <div id="gfx-grid"></div></details>
     <details id="box-world" hidden><summary>Welt</summary>
      <p class="small">Nur der Server legt die Welt fest. Alle Spieler müssen dieselben Werte haben. Nach dem Ändern: „Welt neu erzeugen“.</p>
      <div id="world-grid"></div>
@@ -189,9 +183,11 @@ const ACTIONS={
 // Alle in Metern. viewFar: Sichtweite, alles dahinter wird nicht gezeichnet (Boden, Kulisse, Felsen, Gras, Bäume). bakedSky: Himmel als fertiges Bild.
 // msaa: Kantenglättung (0, 2, 4). maxRes: höchste Auflösung (Bildpunkte je CSS-Punkt).
 // adaptive: Auflösung passt sich den FPS an.
+// blurDist: ab so vielen Metern wird es unscharf. blurStrength: wie stark (0 = aus, kostet dann nichts).
+// hazeNear, hazeFar: Dunst (0 = keiner). Nah wirkt auf einigen hundert Metern, fern über Kilometer.
 const GFX_METERS=["viewFar","treeFar","grassFar"]; // gespeicherte Meter-Werte
-const GFX_BASE={viewFar:600,treeFar:600,grassFar:55,bakedSky:true,msaa:4,maxRes:1.5,adaptive:false};
-const gfxDefaults=p=>({...GFX_BASE,...(p==="low"?{adaptive:true}:{})});
+const GFX_BASE={viewFar:600,treeFar:600,grassFar:55,bakedSky:true,msaa:4,maxRes:1.5,adaptive:false,hazeNear:.45,hazeFar:.25,blurDist:150,blurStrength:.5};
+const gfxDefaults=p=>({...GFX_BASE,...(p==="low"?{adaptive:true,blurStrength:0}:{})});
 // Welt (siehe WorldParams in crates/game/src/worlds/insel.rs). Nur sichtbar, wenn is_server.
 // seed: Startwert des Zufalls. treeSpacing: Baumabstand in m. treeThreshold: höher = weniger Wald.
 // hollow*: Mulden. rocks: verstreute Felsen. relief: Höhenvariation (höher = höhere Hügel, tiefere Mulden).
@@ -228,7 +224,7 @@ function loadSettings(){
  if(["auto","on","off"].includes(s.touch))d.touch=s.touch;
  if(["auto","high","low"].includes(s.graphics))d.graphics=s.graphics;
  for(const p of ["high","low"]){const g=s.gfx&&s.gfx[p];if(!g||typeof g!=="object")continue;
-  for(const n of [...GFX_METERS,"maxRes"])if(num(g[n]))d.gfx[p][n]=g[n];
+  for(const n of [...GFX_METERS,"maxRes","hazeNear","hazeFar","blurDist","blurStrength"])if(num(g[n]))d.gfx[p][n]=g[n];
   for(const n of ["bakedSky","adaptive"])if(typeof g[n]==="boolean")d.gfx[p][n]=g[n];
   if([0,2,4].includes(g.msaa))d.gfx[p].msaa=g.msaa;}
  if(s.world&&typeof s.world==="object")for(const n in d.world)if(num(s.world[n]))d.world[n]=s.world[n];
@@ -269,8 +265,7 @@ function keyName(code){
 // viewFar: Sichtweite in Metern (Boden, Kulisse, Felsen, Gras, Bäume). treeFar/grassFar: so weit werden Bäume und Gras gezeichnet,
 // dahinter gar nicht (nie weiter als die Sichtweite).
 // bakedSky: Himmel einmal als Bild berechnen statt in jedem Bild neu.
-let forceProfile=null; // nur für die Messung in den Einstellungen: "high" oder "low"
-const lowQuality=()=>forceProfile?forceProfile==="low":settings.graphics==="low"||(settings.graphics==="auto"&&matchMedia("(pointer: coarse)").matches);
+const lowQuality=()=>settings.graphics==="low"||(settings.graphics==="auto"&&matchMedia("(pointer: coarse)").matches);
 // Die Werte der gerade gültigen Stufe (Einstellungen > Grafik).
 function quality(){
  const g=settings.gfx[lowQuality()?"low":"high"];
@@ -371,7 +366,7 @@ void main(){
 }`;
 // Licht und Dunst für alles in der Welt (Ort, Normale, Farbe, Lichtmenge).
 const LIGHT=`
-uniform vec3 eye,sun;
+uniform vec3 eye,sun;uniform vec2 fogK; // Dunst: Anteil nah, Anteil fern (settings.js)
 vec4 shade(vec3 wp,vec3 n,vec3 c,float l){
  vec3 key=normalize(vec3(-.82,.46,-.34));
  vec3 amb=mix(vec3(.36,.33,.33),vec3(.56,.58,.62),n.y*.5+.5);
@@ -387,7 +382,10 @@ vec4 shade(vec3 wp,vec3 n,vec3 c,float l){
   vec3 v=d/dist;r=mix(c*(.62+.38*l),r,.42)+vec3(1.,.97,.90)*(pow(max(0.,dot(n,normalize(key-v))),28.)*.35*l+pow(1.-max(0.,-dot(n,v)),3.)*.12);
  }
  // Tiefendunst: mit der Entfernung weniger Kontrast
- float f=.62*(1.-exp(-max(0.,dist-9.)/(dist>600.?900.:230.)));
+ // Zwei Kurven addiert, ohne Sprung: die nahe ist nach einigen hundert Metern voll, die ferne wächst
+ // noch über Kilometer. So bleibt Tiefe bis zum Berggipfel.
+ float d9=max(0.,dist-9.);
+ float f=clamp(fogK.x*(1.-exp(-d9/230.))+fogK.y*(1.-exp(-d9/1500.)),0.,1.);
  vec3 haze=mix(vec3(.62,.42,.38),vec3(.95,.62,.34),pow(max(0.,dot(d/dist,sun)),5.));
  return vec4(mix(r,haze,f),0.);
 }`;
@@ -432,9 +430,25 @@ void main(){vec3 s=vec3(0);for(int x=-1;x<=1;x+=2)for(int y=-1;y<=1;y+=2){vec4 a
 const FS_BLUR=`#version 300 es
 precision highp float;in vec2 uv;out vec4 o;uniform sampler2D t;uniform vec2 px;
 void main(){vec3 s=vec3(0);float w=0.;for(int i=-8;i<=8;i++){float k=exp(-float(i*i)/28.);s+=texture(t,uv+px*float(i)).rgb*k;w+=k;}o=vec4(s/w,1);}`;
+// Unschärfe in der Ferne. Wie stark ein Bildpunkt unscharf wird, folgt aus seiner Tiefe: ab dofFrom Metern
+// zunehmend, beim Vierfachen voll. Die Waffe hat Tiefen unter 0,05 (siehe renderer.js) und bleibt scharf.
+const DOF_AMOUNT=`
+uniform sampler2D depth;uniform float dofFrom;
+float amount(vec2 uv){float d=texture(depth,uv).r;if(d<.05)return 0.;
+ float z=.12/max(1.-d,1e-6);return clamp((z-dofFrom)/(dofFrom*3.+1.),0.,1.);}`;
+// Verkleinern: Farbe mal Anteil, damit Nahes beim Weichzeichnen nicht in die Ferne blutet (kein Saum).
+const FS_DOF_PREP=`#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D t;
+${DOF_AMOUNT}
+void main(){float a=amount(uv);o=vec4(texture(t,uv).rgb*a,a);}`;
+const FS_DOF_BLUR=`#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D t;uniform vec2 px;
+void main(){vec4 s=vec4(0);float w=0.;for(int i=-6;i<=6;i++){float k=exp(-float(i*i)/18.);s+=texture(t,uv+px*float(i))*k;w+=k;}o=s/w;}`;
 const FS_COMP=`#version 300 es
-precision highp float;in vec2 uv;out vec4 o;uniform sampler2D t,b1,b2;
-void main(){vec3 c=clamp(texture(t,uv).rgb,0.,1.);vec3 g=clamp(texture(b1,uv).rgb*.45+texture(b2,uv).rgb*1.0,0.,1.);
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D t,b1,b2,soft;uniform float dofMix;
+${DOF_AMOUNT}
+void main(){vec3 c=clamp(texture(t,uv).rgb,0.,1.);
+ if(dofMix>0.){vec4 s=texture(soft,uv);if(s.a>.004)c=mix(c,s.rgb/s.a,amount(uv)*dofMix);}vec3 g=clamp(texture(b1,uv).rgb*.45+texture(b2,uv).rgb*1.0,0.,1.);
  c=1.-(1.-c)*(1.-g);vec2 d=uv-.5;c*=1.-.45*dot(d,d);o=vec4(c,1);}`;
 </script>
 <script>
@@ -470,9 +484,21 @@ function target(w,h){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
 // Gibt die alten Zwischenbilder frei. Sonst läuft der Grafikspeicher voll,
 // wenn sich die Bildgröße ändert (Handy drehen, Vollbild, Adressleiste).
 let sceneParts=[];
+// Für die Unschärfe: Tiefenbild und zwei halb so große Bilder. Nur angelegt, wenn sie an ist.
+let dof=null;
+function dofTargets(){
+ if(dof)return dof;
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,W,H);
+ for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
+ const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,t,0);
+ const hw=Math.max(1,W>>1),hh=Math.max(1,H>>1);
+ return dof={depth:{f,t},a:target(hw,hh),b:target(hw,hh)};
+}
+function freeDof(){if(dof)for(const x of [dof.depth,dof.a,dof.b]){gl.deleteTexture(x.t);gl.deleteFramebuffer(x.f);}dof=null;}
 function freeTargets(){
  for(const r of sceneParts)gl.deleteRenderbuffer(r);
  sceneParts=[];if(scene)gl.deleteFramebuffer(scene);
+ freeDof();
  for(const x of [resolve,...half])if(x){gl.deleteTexture(x.t);gl.deleteFramebuffer(x.f);}
 }
 let msaaN=-1;
@@ -541,7 +567,7 @@ function reloadMeshes(){
 // Einmal beim Start: Shader übersetzen und alle Formen hochladen.
 function initRenderer(){
  P={sky:prog(VS_FULL,FS_SKY),skyBake:prog(VS_FULL,FS_SKY_BAKE),skyTex:prog(VS_FULL,FS_SKY_TEX),mesh:prog(VS_MESH,FS_MESH),gun:prog(VS_GUN,FS_GUN),fx:prog(VS_FX,FS_FX),
-    bright:prog(VS_FULL,FS_BRIGHT),blur:prog(VS_FULL,FS_BLUR),comp:prog(VS_FULL,FS_COMP)};
+    bright:prog(VS_FULL,FS_BRIGHT),blur:prog(VS_FULL,FS_BLUR),comp:prog(VS_FULL,FS_COMP),dofPrep:prog(VS_FULL,FS_DOF_PREP),dofBlur:prog(VS_FULL,FS_DOF_BLUR)};
  for(let i=0;i<MESH_COUNT;i++)meshes.push(upload(i));
  fxVao=gl.createVertexArray();gl.bindVertexArray(fxVao);fxBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,fxBuf);
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,32,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,32,12);
@@ -572,11 +598,12 @@ function draw(){
  resize();
  const s=Array.from(f32(X.state(),24)),eye=s.slice(0,3),R=s.slice(3,6),U=s.slice(6,9),F=s.slice(9,12),[aim,recoil,flash,walk]=s.slice(12,16),third=s[17]>.5;
  const asp=W/H,tanv=viewTan(aim);
+ const blur=q.blurStrength>0;if(!blur)freeDof();
  gl.bindFramebuffer(gl.FRAMEBUFFER,scene);gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
  X.cull(tanv[0],tanv[1],q.grassFar,q.treeFar,q.viewFar); // Rust sucht heraus, was im Blickfeld liegt
  let p=P.mesh;gl.useProgram(p.p);
- gl.uniform3fv(p.u.R,R);gl.uniform3fv(p.u.U,U);gl.uniform3fv(p.u.F,F);gl.uniform3fv(p.u.eye,eye);gl.uniform2fv(p.u.tanv,tanv);gl.uniform3fv(p.u.sun,SUN);
+ gl.uniform3fv(p.u.R,R);gl.uniform3fv(p.u.U,U);gl.uniform3fv(p.u.F,F);gl.uniform3fv(p.u.eye,eye);gl.uniform2fv(p.u.tanv,tanv);gl.uniform3fv(p.u.sun,SUN);gl.uniform2f(p.u.fogK,q.hazeNear,q.hazeFar);
  for(const i of [4,3,0,1,2]){const m=meshes[i]; // grob von nah nach fern: Verdecktes fällt früh weg
   gl.bindVertexArray(m.vao);
   if(m.inst){const n=X.inst_len(i);if(!n)continue;gl.bindBuffer(gl.ARRAY_BUFFER,m.inst);gl.bufferData(gl.ARRAY_BUFFER,f32(X.inst(i),n),gl.STREAM_DRAW);
@@ -608,7 +635,10 @@ function draw(){
  drawSky(R,U,F,tanv);
  // Waffe: eigene Ebene, damit sie nie in Bäumen steckt. Nur in der Ego-Ansicht.
  if(!third){
- gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);p=P.gun;gl.useProgram(p.p);
+ // Ohne Unschärfe: Tiefe löschen. Mit Unschärfe wird sie noch gebraucht, dann bekommt die Waffe den
+ // vordersten Tiefenbereich für sich.
+ if(blur)gl.depthRange(0,.05);else gl.clear(gl.DEPTH_BUFFER_BIT);
+ gl.enable(gl.DEPTH_TEST);p=P.gun;gl.useProgram(p.p);
  const h=1-aim,bob=Math.sin(walk*2.6)*.004*(1-aim*.85),bob2=Math.abs(Math.cos(walk*2.6))*.005*(1-aim*.85);
  const hold=holdAngles(h),yaw=hold[0],pit=hold[1]-recoil*.09,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit);
  const off=[HIP_OFF[0]*h+bob,HIP_OFF[1]*h-bob2,-recoil*.025];
@@ -621,6 +651,7 @@ function draw(){
   gl.uniform3f(p.u[u],e.p[0]+(e.hipX-e.p[0])*h-t[0],0,0);}
  const gt=Math.tan(35*Math.PI/180),gx=Math.max(gt,.45*asp);gl.uniform2f(p.u.tanv,gx,gx/asp);gl.uniform1f(p.u.flash,flash);
  gl.bindVertexArray(meshes[WEAPON].vao);gl.drawElements(gl.TRIANGLES,meshes[WEAPON].count,gl.UNSIGNED_INT,0);
+ gl.depthRange(0,1);
  // Mündungsfeuer
  if(flash>.05){fx.length=0;// Mündung mit derselben Drehung wie die Waffe auf den Bildschirm rechnen.
   const my0=-.018+.07,mz=.635-.38;
@@ -630,6 +661,9 @@ function draw(){
  // Bloom
  gl.disable(gl.DEPTH_TEST);gl.bindFramebuffer(gl.READ_FRAMEBUFFER,scene);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,resolve.f);
  gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+ if(blur){gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,dofTargets().depth.f);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,scene); // dofTargets kann die Bindung geändert haben
+  gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.DEPTH_BUFFER_BIT,gl.NEAREST);}
  // Die große Fassung wird nicht mehr gebraucht: spart Handys viel Speicherverkehr.
  gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER,[gl.COLOR_ATTACHMENT0,gl.DEPTH_ATTACHMENT]);
  gl.bindVertexArray(null);gl.activeTexture(gl.TEXTURE0);
@@ -638,7 +672,15 @@ function draw(){
  const [a,b,c,d]=half;
  pass(P.bright,resolve,a,1/W,1/H);pass(P.blur,a,b,1/a.w,0);pass(P.blur,b,a,0,1/a.h);
  pass(P.blur,a,c,4/a.w,0);pass(P.blur,c,d,0,4/a.h);
+ const from=Math.max(0,q.blurDist);
+ if(blur){const k=Math.min(2,q.blurStrength); // Schrittweite: darüber würde es streifig
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,dof.depth.t);gl.activeTexture(gl.TEXTURE0);
+  gl.useProgram(P.dofPrep.p);gl.uniform1i(P.dofPrep.u.t,0);gl.uniform1i(P.dofPrep.u.depth,1);gl.uniform1f(P.dofPrep.u.dofFrom,from);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,dof.a.f);gl.viewport(0,0,dof.a.w,dof.a.h);gl.bindTexture(gl.TEXTURE_2D,resolve.t);gl.drawArrays(gl.TRIANGLES,0,3);
+  pass(P.dofBlur,dof.a,dof.b,k/dof.a.w,0);pass(P.dofBlur,dof.b,dof.a,0,k/dof.a.h);}
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(P.comp.p);
+ if(blur){gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,dof.a.t);gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,dof.depth.t);}
+ gl.uniform1i(P.comp.u.soft,3);gl.uniform1i(P.comp.u.depth,4);gl.uniform1f(P.comp.u.dofFrom,from);gl.uniform1f(P.comp.u.dofMix,blur?Math.min(1,q.blurStrength*2):0);
  [resolve,a,d].forEach((x,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,x.t);});
  gl.uniform1i(P.comp.u.t,0);gl.uniform1i(P.comp.u.b1,1);gl.uniform1i(P.comp.u.b2,2);gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);
  // Zielpunkt ausblenden, sobald man über Kimme und Korn schaut.
@@ -1235,6 +1277,10 @@ function showGfx(){
  add("Sichtweite (m)");for(const p of ["high","low"])add(gfxCell(p,"viewFar"));
  add("Bäume sichtbar bis (m)");for(const p of ["high","low"])add(gfxCell(p,"treeFar"));
  add("Gras sichtbar bis (m)");for(const p of ["high","low"])add(gfxCell(p,"grassFar"));
+ add("Dunst nah (0 = keiner, Standard 0.45)");for(const p of ["high","low"])add(gfxCell(p,"hazeNear"));
+ add("Dunst fern (0 = keiner, Standard 0.25)");for(const p of ["high","low"])add(gfxCell(p,"hazeFar"));
+ add("Unschärfe ab Entfernung (m)");for(const p of ["high","low"])add(gfxCell(p,"blurDist"));
+ add("Unschärfe Stärke (0 = aus, höchstens 2)");for(const p of ["high","low"])add(gfxCell(p,"blurStrength"));
  add("Auflösung höchstens (1 = Bildschirmpunkt)");for(const p of ["high","low"])add(gfxCell(p,"maxRes"));
  add("Kantenglättung (0, 2 oder 4)");
  for(const p of ["high","low"]){const s=document.createElement("select");
@@ -1243,25 +1289,6 @@ function showGfx(){
  for(const [n,name] of [["adaptive","Auflösung passt sich den FPS an"],["bakedSky","Himmel als fertiges Bild"]]){
   add(name);for(const p of ["high","low"])add(gfxCheck(p,n));}
 }
-// Messung: so schnell zeichnet dieses Gerät das Bild mit den Werten jeder Stufe, ohne V-Sync.
-// Handy-Schätzung = Messwert durch den gewählten Faktor (grob, siehe Hinweis in der Box).
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function benchProfile(p,ms){
- forceProfile=p;resetScaler();const px=new Uint8Array(4);
- const once=()=>{draw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);};
- for(let i=0;i<5;i++)once();           // Aufwärmen (Puffer anlegen, Himmel backen)
- let n=0,t0=performance.now(),t;
- do{for(let i=0;i<10;i++){once();n++;}t=performance.now();await sleep(0);}while(t-t0<ms);
- forceProfile=null;return (t-t0)/n;
-}
-$("bench-go").onclick=async()=>{
- const out=$("bench-out"),f=+$("bench-f").value,btn=$("bench-go");btn.disabled=true;
- const res={};
- for(const [p,name] of [["high","Desktop"],["low","Spar-Modus"]]){out.textContent="Messe "+name+" …";res[p]=await benchProfile(p,2000);}
- resetScaler();
- out.textContent=[["high","Desktop   "],["low","Spar-Modus"]].map(([p,n])=>n+": "+(1000/res[p]).toFixed(0)+" FPS ("+res[p].toFixed(1)+" ms/Bild) → Handy ≈ "+(1000/res[p]/f).toFixed(0)+" FPS").join("\n");
- btn.disabled=false;
-};
 // Die nächste gedrückte Taste (oder Maustaste) landet auf diesem Platz.
 function waitForKey(button,id,slot){
  button.textContent="Taste drücken …";button.classList.add("wait");button.blur();
